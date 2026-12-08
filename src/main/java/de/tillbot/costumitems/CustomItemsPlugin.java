@@ -18,6 +18,9 @@ public final class CustomItemsPlugin extends JavaPlugin implements Listener, Com
     private NamespacedKey itemKey;
     private final Set<UUID> tormentCircleReady = new HashSet<>();
     private final Map<UUID, Long> tormentCooldowns = new HashMap<>();
+    private final Map<UUID, UUID> mindControllers = new HashMap<>();
+    private final Map<UUID, UUID> mindControlled = new HashMap<>();
+    private final Set<UUID> mindControlTeleports = new HashSet<>();
     private NamespacedKey tormentOwnerKey;
 
     @Override public void onEnable() {
@@ -38,10 +41,11 @@ public final class CustomItemsPlugin extends JavaPlugin implements Listener, Com
             case "hammer" -> { material = Material.MACE; name = ChatColor.YELLOW + "" + ChatColor.BOLD + "Storm Hammer"; lore = List.of(ChatColor.GRAY+"A hammer charged with thunder.", ChatColor.YELLOW+"Right-click a player: Götterzorn", ChatColor.AQUA+"Shift+Right-click: Skyfall", ChatColor.RED+"Cooldown: 5 minutes"); }
             case "soulaxe" -> { material = Material.DIAMOND_AXE; name = ChatColor.DARK_PURPLE + "" + ChatColor.BOLD + "Seelenaxt"; lore = List.of(ChatColor.GRAY+"A cursed axe that seals souls.", ChatColor.DARK_PURPLE+"Right-click a player: Seelenbann", ChatColor.RED+"Ban: 60 seconds | Cooldown: 10 minutes"); }
             case "tntpickaxe" -> { material = Material.DIAMOND_PICKAXE; name = ChatColor.RED + "" + ChatColor.BOLD + "TNT-Spitzhacke"; lore = List.of(ChatColor.GRAY+"Ein Abbau löst eine WorldEdit-Kugel aus.", ChatColor.RED+"Linksklick/Blockabbau: //sphere air 10", ChatColor.DARK_GRAY+"Rechtsklick: keine Fähigkeit"); }
+            case "mindcontrol" -> { material = Material.END_ROD; name = ChatColor.DARK_PURPLE + "" + ChatColor.BOLD + "Gedankenkontrolle"; lore = List.of(ChatColor.GRAY+"Kontrolliert einen Spieler in 3 Blöcken Reichweite.", ChatColor.LIGHT_PURPLE+"Rechtsklick: Gedanken übernehmen", ChatColor.YELLOW+"Bewege dich, um das Ziel zu steuern.", ChatColor.AQUA+"Shift: Kontrolle beenden", ChatColor.RED+"Cooldown: 60 Sekunden"); }
             default -> { return null; }
         }
         ItemStack item = new ItemStack(material); ItemMeta meta = item.getItemMeta();
-        meta.setDisplayName(name); meta.setLore(lore); if (id.equalsIgnoreCase("hammer")) meta.setCustomModelData(1001); if (id.equalsIgnoreCase("soulaxe")) meta.setCustomModelData(1002); if (id.equalsIgnoreCase("staff")) meta.setCustomModelData(1003); if (id.equalsIgnoreCase("tntpickaxe")) meta.setCustomModelData(1004); meta.addEnchant(org.bukkit.enchantments.Enchantment.UNBREAKING, 3, true); meta.setUnbreakable(true);
+        meta.setDisplayName(name); meta.setLore(lore); if (id.equalsIgnoreCase("hammer")) meta.setCustomModelData(1001); if (id.equalsIgnoreCase("soulaxe")) meta.setCustomModelData(1002); if (id.equalsIgnoreCase("staff")) meta.setCustomModelData(1003); if (id.equalsIgnoreCase("tntpickaxe")) meta.setCustomModelData(1004); if (id.equalsIgnoreCase("mindcontrol")) meta.setCustomModelData(1005); meta.addEnchant(org.bukkit.enchantments.Enchantment.UNBREAKING, 3, true); meta.setUnbreakable(true);
         meta.getPersistentDataContainer().set(itemKey, PersistentDataType.STRING, id.toLowerCase(Locale.ROOT));
         item.setItemMeta(meta); return item;
     }
@@ -50,11 +54,92 @@ public final class CustomItemsPlugin extends JavaPlugin implements Listener, Com
         if (args.length == 3 && args[0].equalsIgnoreCase("give")) {
             Player target = Bukkit.getPlayerExact(args[1]); ItemStack item = createItem(args[2]);
             if (target == null) { sender.sendMessage(ChatColor.RED+"Spieler nicht online."); return true; }
-            if (item == null) { sender.sendMessage(ChatColor.RED+"Item: blade, wand, axe, hammer, soulaxe, staff oder tntpickaxe."); return true; }
+            if (item == null) { sender.sendMessage(ChatColor.RED+"Item: blade, wand, axe, hammer, soulaxe, staff, tntpickaxe oder mindcontrol."); return true; }
             target.getInventory().addItem(item); sender.sendMessage(ChatColor.GREEN+"Custom Item gegeben!"); return true;
         }
-        sender.sendMessage(ChatColor.LIGHT_PURPLE+"CostumItems "+ChatColor.GRAY+"| /customitems give <spieler> <blade|wand|axe|hammer|soulaxe|staff|tntpickaxe>");
+        sender.sendMessage(ChatColor.LIGHT_PURPLE+"CostumItems "+ChatColor.GRAY+"| /customitems give <spieler> <blade|wand|axe|hammer|soulaxe|staff|tntpickaxe|mindcontrol>");
         return true;
+    }
+
+
+    @EventHandler public void onMindControlUse(PlayerInteractEvent event) {
+        ItemStack item = event.getItem();
+        if (item == null || !item.hasItemMeta()) return;
+        String id = item.getItemMeta().getPersistentDataContainer().get(itemKey, PersistentDataType.STRING);
+        if (!"mindcontrol".equals(id) || !event.getAction().toString().contains("RIGHT_CLICK")) return;
+        event.setCancelled(true);
+        Player controller = event.getPlayer();
+        if (mindControllers.containsKey(controller.getUniqueId())) {
+            controller.sendMessage(ChatColor.YELLOW+"Du kontrollierst bereits jemanden. Drücke Shift zum Beenden.");
+            return;
+        }
+        if (controller.hasCooldown(Material.END_ROD)) {
+            controller.sendMessage(ChatColor.RED+"Gedankenkontrolle ist noch auf Cooldown!");
+            return;
+        }
+        var ray = controller.getWorld().rayTraceEntities(controller.getEyeLocation(), controller.getEyeLocation().getDirection(), 3.0,
+            entity -> entity instanceof Player && entity != controller);
+        if (ray == null || !(ray.getHitEntity() instanceof Player target)) {
+            controller.sendMessage(ChatColor.RED+"Ziele auf einen Spieler innerhalb von 3 Blöcken!");
+            return;
+        }
+        if (mindControlled.containsKey(target.getUniqueId())) {
+            controller.sendMessage(ChatColor.RED+"Dieser Spieler wird bereits kontrolliert.");
+            return;
+        }
+        mindControllers.put(controller.getUniqueId(), target.getUniqueId());
+        mindControlled.put(target.getUniqueId(), controller.getUniqueId());
+        controller.setCooldown(Material.END_ROD, 1200);
+        target.sendMessage(ChatColor.DARK_PURPLE+"Deine Bewegungen werden von "+controller.getName()+" kontrolliert!");
+        controller.sendMessage(ChatColor.LIGHT_PURPLE+"Du kontrollierst jetzt "+target.getName()+". Bewege dich; Shift beendet die Kontrolle.");
+        target.playSound(target.getLocation(), Sound.ENTITY_ENDERMAN_STARE, 1, .7f);
+    }
+
+    @EventHandler public void onMindControllerMove(org.bukkit.event.player.PlayerMoveEvent event) {
+        Player controller = event.getPlayer();
+        UUID targetId = mindControllers.get(controller.getUniqueId());
+        if (targetId == null || event.getTo() == null) return;
+        if (event.getFrom().getX() == event.getTo().getX() && event.getFrom().getY() == event.getTo().getY()
+            && event.getFrom().getZ() == event.getTo().getZ()) return;
+        Player target = Bukkit.getPlayer(targetId);
+        if (target == null || !target.isOnline()) { endMindControl(controller.getUniqueId()); return; }
+        Location moved = target.getLocation().clone().add(
+            event.getTo().getX()-event.getFrom().getX(),
+            event.getTo().getY()-event.getFrom().getY(),
+            event.getTo().getZ()-event.getFrom().getZ());
+        mindControlTeleports.add(target.getUniqueId());
+        target.teleport(moved);
+    }
+
+    @EventHandler public void onControlledPlayerMove(org.bukkit.event.player.PlayerMoveEvent event) {
+        UUID targetId = event.getPlayer().getUniqueId();
+        if (!mindControlled.containsKey(targetId)) return;
+        if (mindControlTeleports.remove(targetId)) return;
+        if (event.getTo() != null && (event.getFrom().getX()!=event.getTo().getX() || event.getFrom().getY()!=event.getTo().getY() || event.getFrom().getZ()!=event.getTo().getZ()))
+            event.setTo(event.getFrom());
+    }
+
+    @EventHandler public void onMindControlSneak(org.bukkit.event.player.PlayerToggleSneakEvent event) {
+        if (event.isSneaking() && mindControllers.containsKey(event.getPlayer().getUniqueId()))
+            endMindControl(event.getPlayer().getUniqueId());
+    }
+
+    @EventHandler public void onMindControlQuit(org.bukkit.event.player.PlayerQuitEvent event) {
+        UUID id = event.getPlayer().getUniqueId();
+        UUID controller = mindControlled.get(id);
+        if (controller != null) endMindControl(controller);
+        if (mindControllers.containsKey(id)) endMindControl(id);
+    }
+
+    private void endMindControl(UUID controllerId) {
+        UUID targetId = mindControllers.remove(controllerId);
+        if (targetId == null) return;
+        mindControlled.remove(targetId);
+        mindControlTeleports.remove(targetId);
+        Player controller = Bukkit.getPlayer(controllerId);
+        Player target = Bukkit.getPlayer(targetId);
+        if (controller != null) controller.sendMessage(ChatColor.AQUA+"Gedankenkontrolle beendet.");
+        if (target != null) target.sendMessage(ChatColor.AQUA+"Du bist wieder frei.");
     }
 
     @EventHandler public void onTntPickaxeMine(org.bukkit.event.block.BlockBreakEvent event) {
