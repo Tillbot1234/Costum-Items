@@ -142,7 +142,7 @@ public final class CustomItemsPlugin extends JavaPlugin implements Listener, Com
                 hit.getWorld().strikeLightningEffect(hit);
                 targetPlayer.damage(12, player);
                 targetPlayer.addPotionEffect(new PotionEffect(PotionEffectType.SLOWNESS, 200, 10, true, true));
-                targetPlayer.addPotionEffect(new PotionEffect(PotionEffectType.JUMP, 200, 128, true, true));
+                targetPlayer.addPotionEffect(new PotionEffect(PotionEffectType.JUMP_BOOST, 200, 128, true, true));
                 targetPlayer.getWorld().spawnParticle(Particle.ELECTRIC_SPARK, hit.add(0, 1, 0), 120, 1, 1, 1, .2);
                 targetPlayer.getWorld().playSound(hit, Sound.ENTITY_LIGHTNING_BOLT_THUNDER, 1, .8f);
                 for (Entity nearby : player.getNearbyEntities(5, 3, 5))
