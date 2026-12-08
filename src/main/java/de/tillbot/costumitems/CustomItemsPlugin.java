@@ -2,6 +2,7 @@ package de.tillbot.costumitems;
 
 import org.bukkit.*;
 import org.bukkit.command.*;
+import org.bukkit.block.Block;
 import org.bukkit.entity.*;
 import org.bukkit.event.*;
 import org.bukkit.event.player.PlayerInteractEvent;
@@ -100,6 +101,6 @@ public final class CustomItemsPlugin extends JavaPlugin implements Listener, Com
                 player.sendMessage(ChatColor.YELLOW+"Storm strike!");
             }
         }
-        player.setCooldown(item.getType(), 60);
+        if (!id.equals("soulaxe")) player.setCooldown(item.getType(), 60);
     }
 }
