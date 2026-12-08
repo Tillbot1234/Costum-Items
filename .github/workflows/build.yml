@@ -20,3 +20,11 @@ jobs:
         with:
           name: CostumItems-plugin
           path: target/*.jar
+
+      - name: Package resource pack
+        run: cd resourcepack && zip -r ../CostumItems-resourcepack.zip .
+      - name: Upload resource pack
+        uses: actions/upload-artifact@v5
+        with:
+          name: CostumItems-resourcepack
+          path: CostumItems-resourcepack.zip
