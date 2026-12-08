@@ -28,10 +28,11 @@ public final class CustomItemsPlugin extends JavaPlugin implements Listener, Com
             case "wand" -> { material = Material.BLAZE_ROD; name = ChatColor.GOLD + "" + ChatColor.BOLD + "Ember Wand"; lore = List.of(ChatColor.GRAY+"A wand of blazing energy.", ChatColor.RED+"Right-click: Fire burst"); }
             case "axe" -> { material = Material.DIAMOND_AXE; name = ChatColor.AQUA + "" + ChatColor.BOLD + "Frost Axe"; lore = List.of(ChatColor.GRAY+"Cold as the frozen north.", ChatColor.BLUE+"Right-click: Frost nova"); }
             case "hammer" -> { material = Material.MACE; name = ChatColor.YELLOW + "" + ChatColor.BOLD + "Storm Hammer"; lore = List.of(ChatColor.GRAY+"A hammer charged with thunder.", ChatColor.YELLOW+"Right-click: Lightning"); }
+            case "soulaxe" -> { material = Material.DIAMOND_AXE; name = ChatColor.DARK_PURPLE + "" + ChatColor.BOLD + "Seelenaxt"; lore = List.of(ChatColor.GRAY+"A cursed axe that seals souls.", ChatColor.DARK_PURPLE+"Right-click a player: Seelenbann", ChatColor.RED+"Ban: 60 seconds | Cooldown: 10 minutes"); }
             default -> { return null; }
         }
         ItemStack item = new ItemStack(material); ItemMeta meta = item.getItemMeta();
-        meta.setDisplayName(name); meta.setLore(lore); if (id.equalsIgnoreCase("hammer")) meta.setCustomModelData(1001); meta.addEnchant(org.bukkit.enchantments.Enchantment.UNBREAKING, 3, true); meta.setUnbreakable(true);
+        meta.setDisplayName(name); meta.setLore(lore); if (id.equalsIgnoreCase("hammer")) meta.setCustomModelData(1001); if (id.equalsIgnoreCase("soulaxe")) meta.setCustomModelData(1002); meta.addEnchant(org.bukkit.enchantments.Enchantment.UNBREAKING, 3, true); meta.setUnbreakable(true);
         meta.getPersistentDataContainer().set(itemKey, PersistentDataType.STRING, id.toLowerCase(Locale.ROOT));
         item.setItemMeta(meta); return item;
     }
@@ -40,10 +41,10 @@ public final class CustomItemsPlugin extends JavaPlugin implements Listener, Com
         if (args.length == 3 && args[0].equalsIgnoreCase("give")) {
             Player target = Bukkit.getPlayerExact(args[1]); ItemStack item = createItem(args[2]);
             if (target == null) { sender.sendMessage(ChatColor.RED+"Spieler nicht online."); return true; }
-            if (item == null) { sender.sendMessage(ChatColor.RED+"Item: blade, wand, axe oder hammer."); return true; }
+            if (item == null) { sender.sendMessage(ChatColor.RED+"Item: blade, wand, axe, hammer oder soulaxe."); return true; }
             target.getInventory().addItem(item); sender.sendMessage(ChatColor.GREEN+"Custom Item gegeben!"); return true;
         }
-        sender.sendMessage(ChatColor.LIGHT_PURPLE+"CostumItems "+ChatColor.GRAY+"| /customitems give <spieler> <blade|wand|axe|hammer>");
+        sender.sendMessage(ChatColor.LIGHT_PURPLE+"CostumItems "+ChatColor.GRAY+"| /customitems give <spieler> <blade|wand|axe|hammer|soulaxe>");
         return true;
     }
 
@@ -70,6 +71,26 @@ public final class CustomItemsPlugin extends JavaPlugin implements Listener, Com
                 player.getWorld().playSound(player.getLocation(), Sound.BLOCK_GLASS_BREAK, 1, .6f);
                 for (Entity e : player.getNearbyEntities(4,3,4)) if (e instanceof LivingEntity le && e != player) { le.damage(3, player); le.setFreezeTicks(100); }
                 player.sendMessage(ChatColor.AQUA+"Frost nova!");
+            }
+            case "soulaxe" -> {
+                if (player.hasCooldown(Material.DIAMOND_AXE)) {
+                    player.sendMessage(ChatColor.RED+"Seelenbann ist noch auf Cooldown!");
+                    return;
+                }
+                var ray = player.getWorld().rayTraceEntities(player.getEyeLocation(), player.getEyeLocation().getDirection(), 6,
+                    entity -> entity instanceof Player && entity != player);
+                if (ray == null || !(ray.getHitEntity() instanceof Player targetPlayer)) {
+                    player.sendMessage(ChatColor.RED+"Du musst einen Spieler anvisieren!");
+                    return;
+                }
+                Date expiration = new Date(System.currentTimeMillis() + 60_000L);
+                Bukkit.getBanList(BanList.Type.NAME).addBan(targetPlayer.getName(), "Seelenbann: 60 Sekunden", expiration, player.getName());
+                Location banLocation = targetPlayer.getLocation();
+                targetPlayer.kickPlayer(ChatColor.DARK_PURPLE+"Du wurdest von der Seelenaxt gebannt!\\n"+ChatColor.GRAY+"Der Bann endet in 60 Sekunden.");
+                player.setCooldown(Material.DIAMOND_AXE, 12_000);
+                player.getWorld().spawnParticle(Particle.SOUL, banLocation.add(0,1,0), 80, 1, 1, 1, .1);
+                player.getWorld().playSound(banLocation, Sound.ENTITY_WITHER_SPAWN, .7f, 1.5f);
+                player.sendMessage(ChatColor.DARK_PURPLE+"Seelenbann! "+ChatColor.WHITE+targetPlayer.getName()+" wurde 60 Sekunden gebannt.");
             }
             case "hammer" -> {
                 Block targetBlock = player.getTargetBlockExact(25); Location target = targetBlock == null ? player.getLocation() : targetBlock.getLocation();
