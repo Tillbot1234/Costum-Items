@@ -31,7 +31,7 @@ public final class CustomItemsPlugin extends JavaPlugin implements Listener, Com
             default -> { return null; }
         }
         ItemStack item = new ItemStack(material); ItemMeta meta = item.getItemMeta();
-        meta.setDisplayName(name); meta.setLore(lore); meta.addEnchant(org.bukkit.enchantments.Enchantment.UNBREAKING, 3, true); meta.setUnbreakable(true);
+        meta.setDisplayName(name); meta.setLore(lore); if (id.equalsIgnoreCase("hammer")) meta.setCustomModelData(1001); meta.addEnchant(org.bukkit.enchantments.Enchantment.UNBREAKING, 3, true); meta.setUnbreakable(true);
         meta.getPersistentDataContainer().set(itemKey, PersistentDataType.STRING, id.toLowerCase(Locale.ROOT));
         item.setItemMeta(meta); return item;
     }
