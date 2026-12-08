@@ -31,6 +31,8 @@ public final class CustomItemsPlugin extends JavaPlugin implements Listener, Com
             case "blade" -> { material = Material.NETHERITE_SWORD; name = ChatColor.LIGHT_PURPLE + "" + ChatColor.BOLD + "Rift Blade"; lore = List.of(ChatColor.GRAY+"A sword touched by the void.", ChatColor.DARK_PURPLE+"Right-click: Rift burst"); }
             case "wand" -> { material = Material.BLAZE_ROD; name = ChatColor.GOLD + "" + ChatColor.BOLD + "Ember Wand"; lore = List.of(ChatColor.GRAY+"A wand of blazing energy.", ChatColor.RED+"Right-click: Fire burst"); }
             case "axe" -> { material = Material.DIAMOND_AXE; name = ChatColor.AQUA + "" + ChatColor.BOLD + "Frost Axe"; lore = List.of(ChatColor.GRAY+"Cold as the frozen north.", ChatColor.BLUE+"Right-click: Frost nova"); }
+            case "staff" -> { material = Material.BLAZE_ROD; name = ChatColor.DARK_RED + "" + ChatColor.BOLD + "Der Stab des Peinigers"; lore = List.of(ChatColor.GRAY+"Beschwört ein riesiges mechanisches Ungeheuer.", ChatColor.RED+"Shift+Rechtsklick: Bannkreis vorbereiten", ChatColor.DARK_RED+"Shift loslassen und erneut drücken: Beschwörung", ChatColor.GRAY+"Dauer: 20 Sekunden"); }
+            case "hammer" -> { material = Material.MACE; name = ChatColor.YELLOW + "" + ChatColor.BOLD + "Storm Hammer"; lore = List.of(ChatColor.GRAY+"A hammer charged with thunder.", ChatColor.YELLOW+"Right-click a player: Götterzorn", ChatColor.AQUA+"Shift+Right-click: Skyfall", ChatColor.RED+"Cooldown: 5 minutes"); }
             case "staff" -> {
                 UUID uuid = player.getUniqueId();
                 if (!player.isSneaking()) {
@@ -90,7 +92,6 @@ public final class CustomItemsPlugin extends JavaPlugin implements Listener, Com
                 }, 400L);
                 player.sendMessage(ChatColor.DARK_RED+"Der Peiniger wurde für 20 Sekunden beschworen!");
             }
-            case "hammer" -> { material = Material.MACE; name = ChatColor.YELLOW + "" + ChatColor.BOLD + "Storm Hammer"; lore = List.of(ChatColor.GRAY+"A hammer charged with thunder.", ChatColor.YELLOW+"Right-click a player: Götterzorn", ChatColor.AQUA+"Shift+Right-click: Skyfall", ChatColor.RED+"Cooldown: 5 minutes"); }
             case "soulaxe" -> { material = Material.DIAMOND_AXE; name = ChatColor.DARK_PURPLE + "" + ChatColor.BOLD + "Seelenaxt"; lore = List.of(ChatColor.GRAY+"A cursed axe that seals souls.", ChatColor.DARK_PURPLE+"Right-click a player: Seelenbann", ChatColor.RED+"Ban: 60 seconds | Cooldown: 10 minutes"); }
             case "staff" -> { material = Material.BLAZE_ROD; name = ChatColor.DARK_RED + "" + ChatColor.BOLD + "Der Stab des Peinigers"; lore = List.of(ChatColor.GRAY+"Beschwört ein riesiges mechanisches Ungeheuer.", ChatColor.RED+"Shift+Rechtsklick: Bannkreis vorbereiten", ChatColor.DARK_RED+"Shift loslassen und erneut drücken: Beschwörung", ChatColor.GRAY+"Dauer: 20 Sekunden"); }
             default -> { return null; }
