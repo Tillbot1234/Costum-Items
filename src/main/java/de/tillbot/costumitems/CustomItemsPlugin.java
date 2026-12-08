@@ -9,6 +9,8 @@ import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.inventory.*;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.persistence.PersistentDataType;
+import org.bukkit.potion.PotionEffect;
+import org.bukkit.potion.PotionEffectType;
 import org.bukkit.plugin.java.JavaPlugin;
 import java.util.*;
 
@@ -28,7 +30,7 @@ public final class CustomItemsPlugin extends JavaPlugin implements Listener, Com
             case "blade" -> { material = Material.NETHERITE_SWORD; name = ChatColor.LIGHT_PURPLE + "" + ChatColor.BOLD + "Rift Blade"; lore = List.of(ChatColor.GRAY+"A sword touched by the void.", ChatColor.DARK_PURPLE+"Right-click: Rift burst"); }
             case "wand" -> { material = Material.BLAZE_ROD; name = ChatColor.GOLD + "" + ChatColor.BOLD + "Ember Wand"; lore = List.of(ChatColor.GRAY+"A wand of blazing energy.", ChatColor.RED+"Right-click: Fire burst"); }
             case "axe" -> { material = Material.DIAMOND_AXE; name = ChatColor.AQUA + "" + ChatColor.BOLD + "Frost Axe"; lore = List.of(ChatColor.GRAY+"Cold as the frozen north.", ChatColor.BLUE+"Right-click: Frost nova"); }
-            case "hammer" -> { material = Material.MACE; name = ChatColor.YELLOW + "" + ChatColor.BOLD + "Storm Hammer"; lore = List.of(ChatColor.GRAY+"A hammer charged with thunder.", ChatColor.YELLOW+"Right-click: Lightning"); }
+            case "hammer" -> { material = Material.MACE; name = ChatColor.YELLOW + "" + ChatColor.BOLD + "Storm Hammer"; lore = List.of(ChatColor.GRAY+"A hammer charged with thunder.", ChatColor.YELLOW+"Right-click a player: Götterzorn", ChatColor.AQUA+"Shift+Right-click: Skyfall", ChatColor.RED+"Cooldown: 5 minutes"); }
             case "soulaxe" -> { material = Material.DIAMOND_AXE; name = ChatColor.DARK_PURPLE + "" + ChatColor.BOLD + "Seelenaxt"; lore = List.of(ChatColor.GRAY+"A cursed axe that seals souls.", ChatColor.DARK_PURPLE+"Right-click a player: Seelenbann", ChatColor.RED+"Ban: 60 seconds | Cooldown: 10 minutes"); }
             default -> { return null; }
         }
@@ -94,11 +96,61 @@ public final class CustomItemsPlugin extends JavaPlugin implements Listener, Com
                 player.sendMessage(ChatColor.DARK_PURPLE+"Seelenbann! "+ChatColor.WHITE+targetPlayer.getName()+" wurde 60 Sekunden gebannt.");
             }
             case "hammer" -> {
-                Block targetBlock = player.getTargetBlockExact(25); Location target = targetBlock == null ? player.getLocation() : targetBlock.getLocation();
-                target.getWorld().strikeLightningEffect(target);
-                target.getWorld().spawnParticle(Particle.ELECTRIC_SPARK, target, 60, 1, 1, 1, .1);
-                player.getWorld().playSound(target, Sound.ENTITY_LIGHTNING_BOLT_THUNDER, .8f, 1.4f);
-                player.sendMessage(ChatColor.YELLOW+"Storm strike!");
+                if (player.hasCooldown(Material.MACE)) {
+                    player.sendMessage(ChatColor.RED+"Storm Hammer ist noch auf Cooldown!");
+                    return;
+                }
+                if (player.isSneaking()) {
+                    player.setCooldown(Material.MACE, 6000);
+                    player.sendMessage(ChatColor.AQUA+"Skyfall! Du wirst in die Luft geschleudert!");
+                    player.getWorld().playSound(player.getLocation(), Sound.ENTITY_ENDER_DRAGON_FLAP, 1, 1.3f);
+                    player.getWorld().spawnParticle(Particle.ELECTRIC_SPARK, player.getLocation(), 50, 1, .5, 1, .15);
+                    player.setVelocity(player.getVelocity().setY(1.9));
+                    final boolean[] airborne = {false};
+                    Bukkit.getScheduler().runTaskTimer(this, task -> {
+                        if (!player.isOnline() || player.isDead()) { task.cancel(); return; }
+                        if (!player.isOnGround()) airborne[0] = true;
+                        else if (airborne[0]) {
+                            Location landing = player.getLocation();
+                            landing.getWorld().playSound(landing, Sound.ENTITY_LIGHTNING_BOLT_THUNDER, 1, .7f);
+                            landing.getWorld().spawnParticle(Particle.ELECTRIC_SPARK, landing, 180, 5, 1, 5, .25);
+                            landing.getWorld().spawnParticle(Particle.CLOUD, landing, 70, 3, .3, 3, .1);
+                            for (int i = 0; i < 8; i++) {
+                                double angle = i * Math.PI / 4;
+                                Location strike = landing.clone().add(Math.cos(angle) * 4, 0, Math.sin(angle) * 4);
+                                strike.getWorld().strikeLightningEffect(strike);
+                            }
+                            for (Entity nearby : player.getNearbyEntities(5, 3, 5))
+                                if (nearby instanceof LivingEntity living && nearby != player) {
+                                    living.damage(8, player);
+                                    living.setVelocity(living.getLocation().toVector().subtract(landing.toVector()).normalize().multiply(1.2).setY(.6));
+                                }
+                            player.sendMessage(ChatColor.YELLOW+"Skyfall! Blitze schlagen um dich herum ein!");
+                            task.cancel();
+                        }
+                    }, 2L, 2L);
+                    return;
+                }
+                var ray = player.getWorld().rayTraceEntities(player.getEyeLocation(), player.getEyeLocation().getDirection(), 20,
+                    entity -> entity instanceof Player && entity != player);
+                if (ray == null || !(ray.getHitEntity() instanceof Player targetPlayer)) {
+                    player.sendMessage(ChatColor.RED+"Du musst einen Spieler anvisieren!");
+                    return;
+                }
+                player.setCooldown(Material.MACE, 6000);
+                Location hit = targetPlayer.getLocation();
+                hit.getWorld().strikeLightningEffect(hit);
+                targetPlayer.damage(12, player);
+                targetPlayer.addPotionEffect(new PotionEffect(PotionEffectType.SLOWNESS, 200, 10, true, true));
+                targetPlayer.addPotionEffect(new PotionEffect(PotionEffectType.JUMP, 200, 128, true, true));
+                targetPlayer.getWorld().spawnParticle(Particle.ELECTRIC_SPARK, hit.add(0, 1, 0), 120, 1, 1, 1, .2);
+                targetPlayer.getWorld().playSound(hit, Sound.ENTITY_LIGHTNING_BOLT_THUNDER, 1, .8f);
+                for (Entity nearby : player.getNearbyEntities(5, 3, 5))
+                    if (nearby instanceof LivingEntity living && nearby != player && nearby != targetPlayer) {
+                        living.damage(5, player);
+                        living.setVelocity(living.getLocation().toVector().subtract(player.getLocation().toVector()).normalize().multiply(1.1).setY(.5));
+                    }
+                player.sendMessage(ChatColor.YELLOW+"Götterzorn! "+targetPlayer.getName()+" wurde vom Blitz getroffen!");
             }
         }
         if (!id.equals("soulaxe")) player.setCooldown(item.getType(), 60);
