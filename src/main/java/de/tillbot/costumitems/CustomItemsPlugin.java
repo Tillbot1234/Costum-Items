@@ -28,6 +28,14 @@ public final class CustomItemsPlugin extends JavaPlugin implements Listener, Com
         tormentOwnerKey = new NamespacedKey(this, "torment_owner");
         getServer().getPluginManager().registerEvents(this, this);
         Objects.requireNonNull(getCommand("customitems")).setExecutor(this);
+        getServer().getScheduler().runTaskTimer(this, () -> {
+            for (Player player : Bukkit.getOnlinePlayers()) {
+                ItemStack main = player.getInventory().getItemInMainHand();
+                ItemStack off = player.getInventory().getItemInOffHand();
+                if (isDivineShield(main) || isDivineShield(off))
+                    player.addPotionEffect(new PotionEffect(PotionEffectType.REGENERATION, 40, 0, true, false, true));
+            }
+        }, 1L, 20L);
         getLogger().info("CostumItems enabled!");
     }
 
@@ -42,10 +50,11 @@ public final class CustomItemsPlugin extends JavaPlugin implements Listener, Com
             case "soulaxe" -> { material = Material.DIAMOND_AXE; name = ChatColor.DARK_PURPLE + "" + ChatColor.BOLD + "Seelenaxt"; lore = List.of(ChatColor.GRAY+"A cursed axe that seals souls.", ChatColor.DARK_PURPLE+"Right-click a player: Seelenbann", ChatColor.RED+"Ban: 60 seconds | Cooldown: 10 minutes"); }
             case "tntpickaxe" -> { material = Material.DIAMOND_PICKAXE; name = ChatColor.RED + "" + ChatColor.BOLD + "TNT-Spitzhacke"; lore = List.of(ChatColor.GRAY+"Ein Abbau löst eine WorldEdit-Kugel aus.", ChatColor.RED+"Linksklick/Blockabbau: //sphere air 10", ChatColor.DARK_GRAY+"Rechtsklick: keine Fähigkeit"); }
             case "mindcontrol" -> { material = Material.END_ROD; name = ChatColor.DARK_PURPLE + "" + ChatColor.BOLD + "Gedankenkontrolle"; lore = List.of(ChatColor.GRAY+"Kontrolliert einen Spieler in 3 Blöcken Reichweite.", ChatColor.LIGHT_PURPLE+"Rechtsklick: Gedanken übernehmen", ChatColor.YELLOW+"Bewege dich, um das Ziel zu steuern.", ChatColor.AQUA+"Shift: Kontrolle beenden", ChatColor.RED+"Cooldown: 60 Sekunden"); }
+            case "divineshield" -> { material = Material.SHIELD; name = ChatColor.GOLD + "" + ChatColor.BOLD + "Das Göttliche Schild"; lore = List.of(ChatColor.GRAY+"Ein Schild gesegnet von den Göttern.", ChatColor.AQUA+"In Haupt- oder Nebenhand: Regeneration I"); }
             default -> { return null; }
         }
         ItemStack item = new ItemStack(material); ItemMeta meta = item.getItemMeta();
-        meta.setDisplayName(name); meta.setLore(lore); if (id.equalsIgnoreCase("hammer")) meta.setCustomModelData(1001); if (id.equalsIgnoreCase("soulaxe")) meta.setCustomModelData(1002); if (id.equalsIgnoreCase("staff")) meta.setCustomModelData(1003); if (id.equalsIgnoreCase("tntpickaxe")) meta.setCustomModelData(1004); if (id.equalsIgnoreCase("mindcontrol")) meta.setCustomModelData(1005); meta.addEnchant(org.bukkit.enchantments.Enchantment.UNBREAKING, 3, true); meta.setUnbreakable(true);
+        meta.setDisplayName(name); meta.setLore(lore); if (id.equalsIgnoreCase("hammer")) meta.setCustomModelData(1001); if (id.equalsIgnoreCase("soulaxe")) meta.setCustomModelData(1002); if (id.equalsIgnoreCase("staff")) meta.setCustomModelData(1003); if (id.equalsIgnoreCase("tntpickaxe")) meta.setCustomModelData(1004); if (id.equalsIgnoreCase("mindcontrol")) meta.setCustomModelData(1005); if (id.equalsIgnoreCase("divineshield")) meta.setCustomModelData(1006); meta.addEnchant(org.bukkit.enchantments.Enchantment.UNBREAKING, 3, true); meta.setUnbreakable(true);
         meta.getPersistentDataContainer().set(itemKey, PersistentDataType.STRING, id.toLowerCase(Locale.ROOT));
         item.setItemMeta(meta); return item;
     }
@@ -54,13 +63,19 @@ public final class CustomItemsPlugin extends JavaPlugin implements Listener, Com
         if (args.length == 3 && args[0].equalsIgnoreCase("give")) {
             Player target = Bukkit.getPlayerExact(args[1]); ItemStack item = createItem(args[2]);
             if (target == null) { sender.sendMessage(ChatColor.RED+"Spieler nicht online."); return true; }
-            if (item == null) { sender.sendMessage(ChatColor.RED+"Item: blade, wand, axe, hammer, soulaxe, staff, tntpickaxe oder mindcontrol."); return true; }
+            if (item == null) { sender.sendMessage(ChatColor.RED+"Item: blade, wand, axe, hammer, soulaxe, staff, tntpickaxe, mindcontrol oder divineshield."); return true; }
             target.getInventory().addItem(item); sender.sendMessage(ChatColor.GREEN+"Custom Item gegeben!"); return true;
         }
-        sender.sendMessage(ChatColor.LIGHT_PURPLE+"CostumItems "+ChatColor.GRAY+"| /customitems give <spieler> <blade|wand|axe|hammer|soulaxe|staff|tntpickaxe|mindcontrol>");
+        sender.sendMessage(ChatColor.LIGHT_PURPLE+"CostumItems "+ChatColor.GRAY+"| /customitems give <spieler> <blade|wand|axe|hammer|soulaxe|staff|tntpickaxe|mindcontrol|divineshield>");
         return true;
     }
 
+
+    private boolean isDivineShield(ItemStack item) {
+        if (item == null || !item.hasItemMeta()) return false;
+        String id = item.getItemMeta().getPersistentDataContainer().get(itemKey, PersistentDataType.STRING);
+        return "divineshield".equals(id);
+    }
 
     @EventHandler public void onMindControlUse(PlayerInteractEvent event) {
         ItemStack item = event.getItem();
