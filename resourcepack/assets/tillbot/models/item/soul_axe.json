@@ -1,4 +1,4 @@
 {
   "parent": "minecraft:item/handheld",
-  "textures": { "layer0": "minecraft:block:soul_soil" }
+  "textures": { "layer0": "minecraft:block/soul_soil" }
 }
