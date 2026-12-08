@@ -17,9 +17,12 @@ import java.util.*;
 public final class CustomItemsPlugin extends JavaPlugin implements Listener, CommandExecutor {
     private NamespacedKey itemKey;
     private final Set<UUID> tormentCircleReady = new HashSet<>();
+    private final Map<UUID, Long> tormentCooldowns = new HashMap<>();
+    private NamespacedKey tormentOwnerKey;
 
     @Override public void onEnable() {
         itemKey = new NamespacedKey(this, "custom_item");
+        tormentOwnerKey = new NamespacedKey(this, "torment_owner");
         getServer().getPluginManager().registerEvents(this, this);
         Objects.requireNonNull(getCommand("customitems")).setExecutor(this);
         getLogger().info("CostumItems enabled!");
@@ -31,7 +34,7 @@ public final class CustomItemsPlugin extends JavaPlugin implements Listener, Com
             case "blade" -> { material = Material.NETHERITE_SWORD; name = ChatColor.LIGHT_PURPLE + "" + ChatColor.BOLD + "Rift Blade"; lore = List.of(ChatColor.GRAY+"A sword touched by the void.", ChatColor.DARK_PURPLE+"Right-click: Rift burst"); }
             case "wand" -> { material = Material.BLAZE_ROD; name = ChatColor.GOLD + "" + ChatColor.BOLD + "Ember Wand"; lore = List.of(ChatColor.GRAY+"A wand of blazing energy.", ChatColor.RED+"Right-click: Fire burst"); }
             case "axe" -> { material = Material.DIAMOND_AXE; name = ChatColor.AQUA + "" + ChatColor.BOLD + "Frost Axe"; lore = List.of(ChatColor.GRAY+"Cold as the frozen north.", ChatColor.BLUE+"Right-click: Frost nova"); }
-            case "staff" -> { material = Material.BLAZE_ROD; name = ChatColor.DARK_RED + "" + ChatColor.BOLD + "Der Stab des Peinigers"; lore = List.of(ChatColor.GRAY+"Beschwört ein riesiges mechanisches Ungeheuer.", ChatColor.RED+"Shift+Rechtsklick: Bannkreis vorbereiten", ChatColor.DARK_RED+"Shift loslassen und erneut drücken: Beschwörung", ChatColor.GRAY+"Dauer: 20 Sekunden"); }
+            case "staff" -> { material = Material.BLAZE_ROD; name = ChatColor.DARK_RED + "" + ChatColor.BOLD + "Der Stab des Peinigers"; lore = List.of(ChatColor.GRAY+"Beschwört ein riesiges mechanisches Ungeheuer.", ChatColor.RED+"Shift+Rechtsklick: Bannkreis & Beschwörung", ChatColor.DARK_RED+"Cooldown: 10 Minuten", ChatColor.GRAY+"Dauer: 20 Sekunden"); }
             case "hammer" -> { material = Material.MACE; name = ChatColor.YELLOW + "" + ChatColor.BOLD + "Storm Hammer"; lore = List.of(ChatColor.GRAY+"A hammer charged with thunder.", ChatColor.YELLOW+"Right-click a player: Götterzorn", ChatColor.AQUA+"Shift+Right-click: Skyfall", ChatColor.RED+"Cooldown: 5 minutes"); }
             case "soulaxe" -> { material = Material.DIAMOND_AXE; name = ChatColor.DARK_PURPLE + "" + ChatColor.BOLD + "Seelenaxt"; lore = List.of(ChatColor.GRAY+"A cursed axe that seals souls.", ChatColor.DARK_PURPLE+"Right-click a player: Seelenbann", ChatColor.RED+"Ban: 60 seconds | Cooldown: 10 minutes"); }
             case "tntpickaxe" -> { material = Material.DIAMOND_PICKAXE; name = ChatColor.RED + "" + ChatColor.BOLD + "TNT-Spitzhacke"; lore = List.of(ChatColor.GRAY+"Ein Abbau löst eine WorldEdit-Kugel aus.", ChatColor.RED+"Linksklick/Blockabbau: //sphere air 10", ChatColor.DARK_GRAY+"Rechtsklick: keine Fähigkeit"); }
@@ -72,6 +75,33 @@ public final class CustomItemsPlugin extends JavaPlugin implements Listener, Com
         String id = item.getItemMeta().getPersistentDataContainer().get(itemKey, PersistentDataType.STRING);
         if (id == null || id.equals("tntpickaxe") || !event.getAction().toString().contains("RIGHT_CLICK")) return;
         Player player = event.getPlayer(); event.setCancelled(true);
+        if (id.equals("staff")) {
+            if (!player.isSneaking()) return;
+            long now = System.currentTimeMillis();
+            long readyAt = tormentCooldowns.getOrDefault(player.getUniqueId(), 0L);
+            if (now < readyAt) { player.sendMessage(ChatColor.RED+"Der Stab des Peinigers ist noch auf Cooldown! "+((readyAt-now+59999)/60000)+" Minute(n)."); return; }
+            tormentCooldowns.put(player.getUniqueId(), now + 600_000L);
+            Location center = player.getLocation();
+            World world = center.getWorld();
+            world.playSound(center, Sound.ENTITY_WITHER_SPAWN, 1.2f, .65f);
+            world.spawnParticle(Particle.DUST, center.clone().add(0,.15,0), 240, 4,.1,4,.1, new Particle.DustOptions(Color.fromRGB(190,0,20), 2.2f));
+            for (int ring=0; ring<3; ring++) {
+                double radius = 2.0 + ring*1.25;
+                for (int i=0; i<80; i++) { double angle = i*Math.PI*2/80; Location p=center.clone().add(Math.cos(angle)*radius,.2+ring*.12,Math.sin(angle)*radius); world.spawnParticle(Particle.DUST,p,1,0,0,0,0,new Particle.DustOptions(Color.fromRGB(255,20+ring*30,20),1.8f)); }
+            }
+            Ravager beast = (Ravager) world.spawnEntity(center.clone().add(0,0,2), EntityType.RAVAGER);
+            beast.setCustomName(ChatColor.DARK_RED+""+ChatColor.BOLD+"Peiniger-Ungeheuer"); beast.setCustomNameVisible(true); beast.setPersistent(false);
+            beast.getPersistentDataContainer().set(tormentOwnerKey, PersistentDataType.STRING, player.getUniqueId().toString());
+            player.sendMessage(ChatColor.DARK_RED+"Der Bannkreis öffnet sich! Das Ungeheuer kämpft 20 Sekunden für dich.");
+            Bukkit.getScheduler().runTaskTimer(this, task -> {
+                if (!beast.isValid() || beast.isDead() || !player.isOnline()) { beast.remove(); task.cancel(); return; }
+                LivingEntity target = null; double best = 16*16;
+                for (Entity nearby : beast.getNearbyEntities(16,8,16)) if (nearby instanceof LivingEntity living && living != beast && living != player && !(living instanceof ArmorStand)) { double d=beast.getLocation().distanceSquared(living.getLocation()); if (d<best) { best=d; target=living; } }
+                beast.setTarget(target);
+            }, 1L, 10L);
+            Bukkit.getScheduler().runTaskLater(this, () -> { if (beast.isValid()) beast.remove(); player.sendMessage(ChatColor.GRAY+"Die Beschwörung ist beendet."); }, 400L);
+            return;
+        }
         switch (id) {
             case "blade" -> {
                 player.getWorld().spawnParticle(Particle.PORTAL, player.getLocation().add(0,1,0), 90, 1, 1, 1, .2);
