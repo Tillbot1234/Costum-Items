@@ -16,6 +16,7 @@ import java.util.*;
 
 public final class CustomItemsPlugin extends JavaPlugin implements Listener, CommandExecutor {
     private NamespacedKey itemKey;
+    private final Set<UUID> tormentCircleReady = new HashSet<>();
 
     @Override public void onEnable() {
         itemKey = new NamespacedKey(this, "custom_item");
@@ -30,12 +31,72 @@ public final class CustomItemsPlugin extends JavaPlugin implements Listener, Com
             case "blade" -> { material = Material.NETHERITE_SWORD; name = ChatColor.LIGHT_PURPLE + "" + ChatColor.BOLD + "Rift Blade"; lore = List.of(ChatColor.GRAY+"A sword touched by the void.", ChatColor.DARK_PURPLE+"Right-click: Rift burst"); }
             case "wand" -> { material = Material.BLAZE_ROD; name = ChatColor.GOLD + "" + ChatColor.BOLD + "Ember Wand"; lore = List.of(ChatColor.GRAY+"A wand of blazing energy.", ChatColor.RED+"Right-click: Fire burst"); }
             case "axe" -> { material = Material.DIAMOND_AXE; name = ChatColor.AQUA + "" + ChatColor.BOLD + "Frost Axe"; lore = List.of(ChatColor.GRAY+"Cold as the frozen north.", ChatColor.BLUE+"Right-click: Frost nova"); }
+            case "staff" -> {
+                UUID uuid = player.getUniqueId();
+                if (!player.isSneaking()) {
+                    player.sendMessage(ChatColor.RED+"Halte Shift gedrückt und klicke erneut, um den Bannkreis zu starten!");
+                    return;
+                }
+                if (!tormentCircleReady.remove(uuid)) {
+                    Location center = player.getLocation();
+                    World world = center.getWorld();
+                    world.playSound(center, Sound.BLOCK_BEACON_ACTIVATE, 1, .5f);
+                    for (int ring = 1; ring <= 3; ring++) {
+                        double radius = ring * 1.5;
+                        for (int i = 0; i < 100; i++) {
+                            double angle = i * Math.PI * 2 / 100;
+                            Location point = center.clone().add(Math.cos(angle)*radius, .12, Math.sin(angle)*radius);
+                            world.spawnParticle(Particle.DUST, point, 1, 0, 0, 0, new Particle.DustOptions(Color.fromRGB(230, 0, 15), 2.5f));
+                        }
+                    }
+                    world.spawnParticle(Particle.DUST, center.clone().add(0, .2, 0), 180, 2, .1, 2, new Particle.DustOptions(Color.fromRGB(150, 0, 0), 2));
+                    tormentCircleReady.add(uuid);
+                    player.sendMessage(ChatColor.DARK_RED+"Bannkreis! Shift loslassen und erneut Shift+Rechtsklick drücken, um das Monster zu beschwören.");
+                    Bukkit.getScheduler().runTaskLater(this, () -> tormentCircleReady.remove(uuid), 100L);
+                    return;
+                }
+                Location spawn = player.getLocation().add(player.getLocation().getDirection().multiply(2));
+                World world = spawn.getWorld();
+                world.spawnParticle(Particle.EXPLOSION, spawn, 10, 1, 1, 1, .1);
+                world.playSound(spawn, Sound.ENTITY_RAVAGER_ROAR, 2, .5f);
+                Ravager beast = (Ravager) world.spawnEntity(spawn, EntityType.RAVAGER);
+                beast.setCustomName(ChatColor.DARK_RED+"Peiniger – Mechanischer Koloss");
+                beast.setCustomNameVisible(true);
+                beast.setGlowing(true);
+                beast.setPersistent(false);
+                beast.setRemoveWhenFarAway(false);
+                beast.setMaxHealth(100);
+                beast.setHealth(100);
+                UUID ownerId = player.getUniqueId();
+                Bukkit.getScheduler().runTaskTimer(this, task -> {
+                    if (!beast.isValid() || beast.isDead() || !player.isOnline()) { beast.remove(); task.cancel(); return; }
+                    LivingEntity target = null;
+                    double nearest = Double.MAX_VALUE;
+                    for (Entity entity : beast.getNearbyEntities(14, 8, 14)) {
+                        if (entity instanceof LivingEntity living && entity != beast && !(entity instanceof ArmorStand)
+                            && !(entity instanceof Player p && p.getUniqueId().equals(ownerId))) {
+                            double distance = entity.getLocation().distanceSquared(beast.getLocation());
+                            if (distance < nearest) { nearest = distance; target = living; }
+                        }
+                    }
+                    beast.setTarget(target);
+                }, 1L, 10L);
+                Bukkit.getScheduler().runTaskLater(this, () -> {
+                    if (beast.isValid()) {
+                        beast.getWorld().spawnParticle(Particle.SMOKE, beast.getLocation().add(0, 1, 0), 70, 2, 2, 2, .08);
+                        beast.getWorld().playSound(beast.getLocation(), Sound.ENTITY_IRON_GOLEM_DEATH, 1, .6f);
+                        beast.remove();
+                    }
+                }, 400L);
+                player.sendMessage(ChatColor.DARK_RED+"Der Peiniger wurde für 20 Sekunden beschworen!");
+            }
             case "hammer" -> { material = Material.MACE; name = ChatColor.YELLOW + "" + ChatColor.BOLD + "Storm Hammer"; lore = List.of(ChatColor.GRAY+"A hammer charged with thunder.", ChatColor.YELLOW+"Right-click a player: Götterzorn", ChatColor.AQUA+"Shift+Right-click: Skyfall", ChatColor.RED+"Cooldown: 5 minutes"); }
             case "soulaxe" -> { material = Material.DIAMOND_AXE; name = ChatColor.DARK_PURPLE + "" + ChatColor.BOLD + "Seelenaxt"; lore = List.of(ChatColor.GRAY+"A cursed axe that seals souls.", ChatColor.DARK_PURPLE+"Right-click a player: Seelenbann", ChatColor.RED+"Ban: 60 seconds | Cooldown: 10 minutes"); }
+            case "staff" -> { material = Material.BLAZE_ROD; name = ChatColor.DARK_RED + "" + ChatColor.BOLD + "Der Stab des Peinigers"; lore = List.of(ChatColor.GRAY+"Beschwört ein riesiges mechanisches Ungeheuer.", ChatColor.RED+"Shift+Rechtsklick: Bannkreis vorbereiten", ChatColor.DARK_RED+"Shift loslassen und erneut drücken: Beschwörung", ChatColor.GRAY+"Dauer: 20 Sekunden"); }
             default -> { return null; }
         }
         ItemStack item = new ItemStack(material); ItemMeta meta = item.getItemMeta();
-        meta.setDisplayName(name); meta.setLore(lore); if (id.equalsIgnoreCase("hammer")) meta.setCustomModelData(1001); if (id.equalsIgnoreCase("soulaxe")) meta.setCustomModelData(1002); meta.addEnchant(org.bukkit.enchantments.Enchantment.UNBREAKING, 3, true); meta.setUnbreakable(true);
+        meta.setDisplayName(name); meta.setLore(lore); if (id.equalsIgnoreCase("hammer")) meta.setCustomModelData(1001); if (id.equalsIgnoreCase("soulaxe")) meta.setCustomModelData(1002); if (id.equalsIgnoreCase("staff")) meta.setCustomModelData(1003); meta.addEnchant(org.bukkit.enchantments.Enchantment.UNBREAKING, 3, true); meta.setUnbreakable(true);
         meta.getPersistentDataContainer().set(itemKey, PersistentDataType.STRING, id.toLowerCase(Locale.ROOT));
         item.setItemMeta(meta); return item;
     }
@@ -44,10 +105,10 @@ public final class CustomItemsPlugin extends JavaPlugin implements Listener, Com
         if (args.length == 3 && args[0].equalsIgnoreCase("give")) {
             Player target = Bukkit.getPlayerExact(args[1]); ItemStack item = createItem(args[2]);
             if (target == null) { sender.sendMessage(ChatColor.RED+"Spieler nicht online."); return true; }
-            if (item == null) { sender.sendMessage(ChatColor.RED+"Item: blade, wand, axe, hammer oder soulaxe."); return true; }
+            if (item == null) { sender.sendMessage(ChatColor.RED+"Item: blade, wand, axe, hammer, soulaxe oder staff."); return true; }
             target.getInventory().addItem(item); sender.sendMessage(ChatColor.GREEN+"Custom Item gegeben!"); return true;
         }
-        sender.sendMessage(ChatColor.LIGHT_PURPLE+"CostumItems "+ChatColor.GRAY+"| /customitems give <spieler> <blade|wand|axe|hammer|soulaxe>");
+        sender.sendMessage(ChatColor.LIGHT_PURPLE+"CostumItems "+ChatColor.GRAY+"| /customitems give <spieler> <blade|wand|axe|hammer|soulaxe|staff>");
         return true;
     }
 
