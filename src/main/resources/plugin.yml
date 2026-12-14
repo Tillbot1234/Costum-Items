@@ -1,7 +1,7 @@
 name: CostumItems
 version: 1.0.0
 main: de.tillbot.costumitems.CustomItemsPlugin
-api-version: '1.21'
+api-version: '26.3'
 author: Tillbot1234
 description: Custom items with special powers and visual effects.
 commands:
